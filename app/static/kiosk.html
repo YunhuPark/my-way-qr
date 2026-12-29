@@ -281,7 +281,7 @@ function renderPanel() {
   if (qs.get("custom") === "1") {
     try {
       const saved = JSON.parse(sessionStorage.getItem("mwqr_custom") || "null");
-      if (saved?.scenario?.steps?.length) {
+      if (saved?.checks?.numbers_ok === true && saved?.checks?.originals_ok === true && saved?.scenario?.steps?.length) {
         const sc = { ...saved.scenario, custom: true, checks: saved.checks || null };
         data.scenarios.custom = sc;
         scKey = "custom";
