@@ -58,25 +58,38 @@ const $ = (id) => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
 const pParam = qs.get("p");   // 프로필(있으면 키오스크 체험에 그대로 이어 줌)
 let result = null;
+let resultText = null;
+let inputVersion = 0;
+
+function invalidateResult() {
+  inputVersion++;
+  result = null; resultText = null;
+  $("try").disabled = true; $("out").hidden = true;
+  $("status").textContent = "";
+}
+$("raw").addEventListener("input", invalidateResult);
 
 const SAMPLE = `1. 메뉴 선택: 돈가스 정식 9,500원 / 우동 6,000원 / 비빔밥 8,000원 중 하나를 고른 뒤, 곱빼기 추가(+1,000원) 여부를 선택하세요.
 2. 식사 방법: 매장 식사 또는 포장(포장 시 용기비 500원 별도)을 선택하세요.
 3. 결제 수단: 신용·체크카드, 간편결제(QR) 또는 현금(직원 호출 후 결제) 중 선택하고 결제를 진행하십시오.`;
 
-$("sample").addEventListener("click", () => { $("raw").value = SAMPLE; });
+$("sample").addEventListener("click", () => { $("raw").value = SAMPLE; invalidateResult(); });
 
 $("go").addEventListener("click", async () => {
-  result = null; $("try").disabled = true; $("out").hidden = true;
+  invalidateResult();
+  const version = inputVersion;
   const text = $("raw").value.trim();
   if (text.length < 5) { $("status").textContent = "변환할 내용을 먼저 붙여넣어 주세요."; return; }
   $("go").disabled = true; $("status").textContent = "AI가 변환하는 중… (10~30초 걸릴 수 있어요)"; $("out").hidden = true;
   try {
     const r = await fetch("/api/transform", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
     const j = await r.json();
+    // 대기 중 원문이 바뀌면 성공·실패 모두 이전 입력의 응답이다.
+    if (version !== inputVersion || text !== $("raw").value.trim()) return;
     if (!r.ok) { $("status").textContent = j.error || "변환에 실패했어요."; return; }
-    result = j; show(j); $("status").textContent = "";
+    result = j; resultText = text; show(j); $("status").textContent = "";
   } catch {
-    $("status").textContent = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+    if (version === inputVersion) $("status").textContent = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
   } finally {
     $("go").disabled = false;
   }
@@ -101,7 +114,7 @@ function show(j) {
 }
 
 $("try").addEventListener("click", () => {
-  if (result?.checks?.numbers_ok !== true || result?.checks?.originals_ok !== true) return;
+  if (resultText !== $("raw").value.trim() || result?.checks?.numbers_ok !== true || result?.checks?.originals_ok !== true) return;
   try { sessionStorage.setItem("mwqr_custom", JSON.stringify({ scenario: result.scenario, checks: result.checks })); } catch { $("tryhint").textContent = "이 브라우저는 변환 결과를 임시 저장할 수 없어요."; return; }
   location.href = "/kiosk.html?custom=1" + (pParam ? `&p=${encodeURIComponent(pParam)}` : "");
 });

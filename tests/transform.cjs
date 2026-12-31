@@ -64,6 +64,40 @@ const checks = { numbers_ok: true, originals_ok: true, changed_numbers: [], drop
     assert.equal(await page.locator('#try').isDisabled(), true);
     console.log('✓ 입력 오류가 난 재시도도 이전 결과 초기화');
 
+    await submit();
+    await page.locator('#raw').fill('새 메뉴 2000원 결제하세요');
+    assert.equal(await page.locator('#try').isDisabled(), true);
+    assert.equal(await page.locator('#out').isHidden(), true);
+    await page.locator('#try').evaluate(button => { button.disabled = false; button.click(); });
+    assert.equal(new URL(page.url()).pathname, '/transform.html');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('mwqr_custom')), null);
+    console.log('✓ 변환 후 입력 수정 시 이전 결과 체험 차단');
+
+    await submit();
+    await page.locator('#sample').click();
+    assert.equal(await page.locator('#try').isDisabled(), true);
+    assert.equal(await page.locator('#out').isHidden(), true);
+    console.log('✓ 예시 입력으로 교체해도 이전 결과 초기화');
+
+    let releaseReply, requestStarted;
+    const started = new Promise(resolve => { requestStarted = resolve; });
+    const held = new Promise(resolve => { releaseReply = resolve; });
+    const delayed = async route => {
+      requestStarted(); await held;
+      await route.fulfill({ json: { scenario, checks } });
+    };
+    await page.route('**/api/transform', delayed);
+    await page.locator('#raw').fill('메뉴 선택 커피 1000원 결제하세요');
+    await page.locator('#go').click();
+    await started;
+    await page.locator('#raw').fill('응답 대기 중 바꾼 메뉴 3000원');
+    releaseReply();
+    await page.waitForFunction(() => !document.querySelector('#go').disabled);
+    assert.equal(await page.locator('#try').isDisabled(), true);
+    assert.equal(await page.locator('#out').isHidden(), true);
+    await page.unroute('**/api/transform', delayed);
+    console.log('✓ 대기 중 입력이 바뀌면 늦게 온 과거 응답 무시');
+
     for (const storedChecks of [null, { ...checks, numbers_ok: false }, { ...checks, originals_ok: false }]) {
       await page.evaluate(saved => sessionStorage.setItem('mwqr_custom', JSON.stringify(saved)),
         { scenario, checks: storedChecks });
